@@ -1,73 +1,56 @@
--- Add our custom button to the global UI table
-UnitPopupButtons["INVITE_TO_GUILD"] = { text = "Invite to Guild", dist = 0 }
+-- 1. Register the string name globally so the 3.3.5a UI engine can look up the text
+UnitPopupButtons["REBEL_GUILD_INVITE"] = { text = "Invite to Guild", dist = 0 }
 
--- Stick the button into the right menus, right before the Cancel option
+-- 2. Inject the button directly into the static 3.3.5a menu layout tables
 local menusToModify = { "CHAT_ROSTER", "PLAYER", "TARGET", "PARTY", "WHO" }
 for _, menuName in ipairs(menusToModify) do
     if UnitPopupMenus[menuName] then
-        local cancelIndex = nil
-        for i, val in ipairs(UnitPopupMenus[menuName]) do
-            if val == "CANCEL" then
-                cancelIndex = i
-                break
-            end
-        end
-        if cancelIndex then
-            table.insert(UnitPopupMenus[menuName], cancelIndex, "INVITE_TO_GUILD")
-        else
-            table.insert(UnitPopupMenus[menuName], "INVITE_TO_GUILD")
-        end
+        table.insert(UnitPopupMenus[menuName], #UnitPopupMenus[menuName], "REBEL_GUILD_INVITE")
     end
 end
 
--- Hide the button if the player doesn't actually have guild invite permissions
+-- 3. Prevent the 3.3.5a engine from wiping our button during UI updates
 hooksecurefunc("UnitPopup_HideButtons", function()
     local dropdownMenu = UIDROPDOWNMENU_INIT_MENU
-    if not dropdownMenu or not dropdownMenu.which then return end
-    
-    local which = dropdownMenu.which
-
-    local isTargetMenu = false
-    for _, menuName in ipairs(menusToModify) do
-        if menuName == which then
-            isTargetMenu = true
-            break
-        end
-    end
-
-    if isTargetMenu then
-        if not CanGuildInvite() then
-            for i, val in ipairs(UnitPopupMenus[which]) do
-                if val == "INVITE_TO_GUILD" then
-                    UnitPopupShown[i] = 0
+    if dropdownMenu and dropdownMenu.which then
+        local which = dropdownMenu.which
+        -- Double check that our button isn't accidentally scrubbed out by the engine
+        if UnitPopupMenus[which] then
+            local hasButton = false
+            for _, val in ipairs(UnitPopupMenus[which]) do
+                if val == "REBEL_GUILD_INVITE" then
+                    hasButton = true
                     break
                 end
+            end
+            if not hasButton then
+                table.insert(UnitPopupMenus[which], #UnitPopupMenus[which], "REBEL_GUILD_INVITE")
             end
         end
     end
 end)
 
--- Handle the button click safely without breaking other addons
-hooksecurefunc("UnitPopup_OnClick", function(self)
-    local button = self.value
-    if button ~= "INVITE_TO_GUILD" then return end
-
+-- 4. Overwrite click handler using 3.3.5a specific arguments
+local orig_UnitPopup_OnClick = UnitPopup_OnClick
+UnitPopup_OnClick = function(self, ...)
+    -- 3.3.5a OnClick passes 'button' name via macro evaluation context
+    local button = self.value 
     local dropdownFrame = UIDROPDOWNMENU_INIT_MENU
-    if not dropdownFrame then return end
-
-    local name = dropdownFrame.name
     
-    -- Fix for the WotLK social /who frame selection quirk
-    if not name and WhoFrame and WhoFrame:IsShown() and WhoFrame.selectedName then
-        name = WhoFrame.selectedName
+    if button == "REBEL_GUILD_INVITE" and dropdownFrame then
+        local name = dropdownFrame.name
+        
+        -- Fallback fallback string check specifically for WotLK Who Frame selections
+        if not name and WhoFrame and WhoFrame.selectedName and WhoFrame:IsShown() then
+            name = WhoFrame.selectedName
+        end
+        
+        -- Run game system invite functions safely
+        if name and CanGuildInvite() then
+            GuildInvite(name)
+        end
+        return
     end
-
-    -- Send the invite out
-    if name and CanGuildInvite() then
-        GuildInvite(name)
-    end
-end)
-
     
     -- Pass control seamlessly back to the default Blizzard UI engine
     return orig_UnitPopup_OnClick(self, ...)

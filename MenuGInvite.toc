@@ -1,5 +1,5 @@
 ## Interface: 30300
-## Title: GInvite
+## Title: MenuGInvite
 ## Notes: Adds 'Invite to Guild' to right-click menus for Chat, Frames, and Who list.
-## Author: RebelAddons
+## Author: GitCloud
 MenuGInvite.lua
